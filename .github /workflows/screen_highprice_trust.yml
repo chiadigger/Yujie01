@@ -1,0 +1,42 @@
+name: screen-highprice-trust
+
+on:
+  workflow_dispatch:
+    inputs:
+      min_price:
+        description: "股價下限 (0 = 不過濾)"
+        default: "1000"
+      min_trust_pct:
+        description: "投信買超佔成交量 % (0 = 不過濾)"
+        default: "2.0"
+      trust_days:
+        description: "投信統計天數"
+        default: "5"
+  schedule:
+    - cron: "30 10 * * 1-5"   # 台灣時間 18:30（投信資料盤後才公布）
+
+permissions:
+  contents: write
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install pandas requests yfinance tabulate
+      - name: Run screener
+        env:
+          MIN_PRICE: ${{ github.event.inputs.min_price || '1000' }}
+          MIN_TRUST_PCT: ${{ github.event.inputs.min_trust_pct || '2.0' }}
+          TRUST_DAYS: ${{ github.event.inputs.trust_days || '5' }}
+        run: python scan_highprice_trust.py
+      - name: Commit results
+        run: |
+          git config user.name "github-actions"
+          git config user.email "actions@github.com"
+          git add results_*.csv results.md
+          git commit -m "screen results $(date +%F)" || echo "no changes"
+          git push
