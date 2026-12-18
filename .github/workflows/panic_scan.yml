@@ -1,0 +1,40 @@
+name: panic-buy-scan
+
+on:
+  schedule:
+    - cron: "0 5 * * 1-5"    # 台灣時間 13:00（盤中預覽）
+    - cron: "0 14 * * 1-5"   # 台灣時間 22:00（盤後完整）
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "scan（每日掃描）或 backtest（回測）"
+        default: "scan"
+      args:
+        description: "額外參數，例：--force --holdings 2330:1000,3017　或回測 --stocks"
+        default: ""
+      margin_max_new:
+        description: "本次最多回補幾天融資餘額（第一次建議 1500）"
+        default: "400"
+
+permissions:
+  contents: write
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install pandas numpy requests yfinance
+      - name: Run
+        run: python panic_buy.py ${{ github.event.inputs.mode || 'scan' }} --update-margin --margin-max-new ${{ github.event.inputs.margin_max_new || '400' }} ${{ github.event.inputs.args }}
+      - name: Commit results
+        run: |
+          git config user.name  "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          mkdir -p results data
+          git add results data/margin_balance.csv || true
+          git diff --cached --quiet || (git commit -m "update $(date -u +%F\ %H:%M)" && git push)
